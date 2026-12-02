@@ -69,6 +69,8 @@ def run_source(db, http, src, filters: Filters, dry=False):
         prev = db.get(it.uid)
         if prev is None:
             dup = db.url_seen_elsewhere(it.url, src.name)
+            if dup and src.options.get("skip_dup"):
+                continue          # ya lo guarda otra fuente: no duplicarlo en el panel
             db.insert(it, now)
             if dup or it.silent:
                 continue

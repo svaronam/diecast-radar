@@ -26,6 +26,7 @@ import requests as _requests
 class Http:
     def __init__(self, timeout: int = 25):
         self.timeout = timeout
+        self.verify = True   # False solo para webs con certificado roto (opción `insecure` de la fuente)
         if _creq is not None:
             self.s = _creq.Session(impersonate="chrome")
             self.backend = "curl_cffi"
@@ -39,7 +40,7 @@ class Http:
         for attempt in range(retries + 1):
             try:
                 r = self.s.get(url, params=params, headers=headers, timeout=self.timeout,
-                               allow_redirects=True)
+                               allow_redirects=True, verify=self.verify)
                 if r.status_code in (429, 502, 503) and attempt < retries:
                     wait = 10 * (attempt + 1)
                     log.warning("%s -> %s, reintento en %ss", url, r.status_code, wait)

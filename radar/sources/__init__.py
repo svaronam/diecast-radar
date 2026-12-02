@@ -1,7 +1,7 @@
 """Adaptadores por plataforma. Todos devuelven list[Item]."""
 import logging
 
-from . import shopify, prestashop, woocommerce, minigt, instagram
+from . import shopify, prestashop, woocommerce, minigt, instagram, woohtml
 
 log = logging.getLogger(__name__)
 
@@ -10,6 +10,7 @@ ADAPTERS = {
     "prestashop": prestashop.fetch,
     "woocommerce": woocommerce.fetch,
     "minigt": minigt.fetch,
+    "woohtml": woohtml.fetch,
     "instagram": instagram.fetch,
 }
 
@@ -37,6 +38,10 @@ def fetch(http, src, db=None):
     platform = src.platform
     if platform == "auto":
         platform = (db.get_platform(src.name) if db else None) or detect_platform(http, src)
+    if src.options.get("insecure"):   # web con certificado roto: no verificar SOLO para esta fuente
+        import copy
+        http = copy.copy(http)
+        http.verify = False
     fn = ADAPTERS.get(platform)
     if not fn:
         raise ValueError(f"Plataforma desconocida: {platform}")

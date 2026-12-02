@@ -4,7 +4,7 @@ import os
 import time
 from zoneinfo import ZoneInfo
 
-from flask import Flask, abort, jsonify, redirect, render_template_string, request, send_from_directory, url_for
+from flask import Flask, abort, jsonify, redirect, render_template, render_template_string, request, send_from_directory, url_for
 
 from .detect import BRANDS, ORDER, brand_label
 from .models import Source
@@ -21,9 +21,11 @@ PAGE = r"""<!doctype html>
 --line:#2c2e33;--chip:#26282c;--pre:#5aa9ff;--ok:#4cc483}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
 font:15px/1.4 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
-header{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px 16px 8px;border-bottom:1px solid var(--line)}
+header{background:var(--bg);padding:14px 16px 8px;border-bottom:1px solid var(--line)}
 h1{font-size:19px;margin:0 0 10px;letter-spacing:-.01em}h1 span{color:var(--accent)}
 .row{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+details.cats{margin:0 0 6px}details.cats>summary{cursor:pointer;font-size:13px;color:var(--muted);padding:6px 0;list-style:none}details.cats>summary::-webkit-details-marker{display:none}
+.row.wrap{flex-wrap:wrap;overflow-x:visible}
 .chip{flex:none;padding:6px 11px;border-radius:999px;background:var(--chip);color:var(--ink);
 text-decoration:none;font-size:13px;white-space:nowrap;border:1px solid transparent}
 .chip.on{border-color:var(--ink);font-weight:600}
@@ -68,10 +70,12 @@ border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:1
  <a class="chip {{'on' if not sel_web}}" href="{{ link(source=None) }}">Todas</a>
  {% for w in web_chips %}<a class="chip {{'on' if sel_web==w.name}}" href="{{ link(source=w.name) }}">{{ w.name }} <small style="opacity:.6">{{ w.count }}</small></a>{% endfor %}
 </div>{% endif %}
-{% for g in cat_rows %}<div class="row"><span style="color:var(--muted);font-size:12px;align-self:center">{{ g.title }}</span>
+{% if cat_rows %}<details class="cats" {{ 'open' if cat }}><summary>🏷️ Categorías{% if cat %}: <b style="color:var(--fg,inherit)">{{ cat }}</b>{% endif %} ▾</summary>
+{% for g in cat_rows %}<div class="row wrap"><span style="color:var(--muted);font-size:12px;align-self:center">{{ g.title }}</span>
  <a class="chip {{'on' if not cat}}" href="{{ link(cat=None) }}">Todas</a>
  {% for c in g.chips %}<a class="chip {{'on' if cat==c.label}}" href="{{ link(cat=c.label) }}">{{ c.label }} <small style="opacity:.6">{{ c.count }}</small></a>{% endfor %}
 </div>{% endfor %}
+</details>{% endif %}
 <div class="row">
   <a class="chip {{'on' if not status}}" href="{{ link(status=None) }}">Cualquier estado</a>
  {% for s in ['preorder','announced','available','soldout','news'] %}
@@ -139,6 +143,7 @@ OCR de historias: {{ 'activo' if ig_ocr else 'no disponible (instala tesseract)'
  <div class="meta">{{ brands[it.brand].emoji if it.brand in brands else '🚗' }} {{ it.source }}{% if it.price_txt %} · {{ it.price_txt }}{% endif %} · {{ it.seen }}</div></div>
 </a>
 {% else %}<div class="empty">Nada por aquí todavía.</div>{% endfor %}
+{% if items|length >= lim %}<a class="chip" style="display:block;text-align:center;margin:12px 0" href="{{ link(n=lim+120) }}">Ver más</a>{% endif %}
 </main>
 {% if tab == 'ig' %}<section class="panelbox ig" id="sesion" style="margin-top:14px"><h2>🔑 Sesión de Instagram</h2>
 {% if ig_msg %}<p class="{{ 'err' if ig_msg.startswith('⚠') else 'okc' }}" style="margin:0 0 8px;font-weight:600">{{ ig_msg }}</p>{% endif %}
@@ -175,6 +180,14 @@ def create_app(db, cfg, sources, run_now_cb, hooks=None):
     sections = [{"key": str(x["key"]), "label": x.get("label") or str(x["key"])} for x in (cfg.get("sections") or [])]
     # grupos de categorías por sección: {key: [{"title": "Marcas", "items": [{"label":..., "slugs":[...]}]}]}
     sec_groups = {}
+    _cc_cache = {}
+    _tpl = []
+
+    def _page_tpl():
+        # compilar la plantilla una sola vez (antes se compilaba en cada petición: ~0,25 s en la Pi)
+        if not _tpl:
+            _tpl.append(app.jinja_env.from_string(PAGE))
+        return _tpl[0]
     for x in (cfg.get("sections") or []):
         gs = []
         for g in (x.get("groups") or []):
@@ -222,6 +235,7 @@ def create_app(db, cfg, sources, run_now_cb, hooks=None):
         return redirect(url_for("instagram_tab"))
 
     def render(tab):
+        _t0 = time.time()
         brand = request.args.get("brand") or None
         status = request.args.get("status") or None
         q = request.args.get("q") or None
@@ -230,6 +244,10 @@ def create_app(db, cfg, sources, run_now_cb, hooks=None):
         sec_names = [x.name for x in sources if x.section == sec_key] if sec_key else []
         hidden = [x.name for x in sources if x.section or x.platform == "instagram"]
         src = None
+        try:
+            lim = max(40, min(int(request.args.get("n", 60)), 600))
+        except ValueError:
+            lim = 60
         cat = request.args.get("cat") or None
         groups = sec_groups.get(sec_key, []) if sec_key else []
         cat_slugs = None
@@ -240,14 +258,15 @@ def create_app(db, cfg, sources, run_now_cb, hooks=None):
         if cat and not cat_slugs:
             cat = None
         if tab == "ig":
-            rows = db.list_items(brand=brand, status=status, q=q, limit=300, source=ig_src.name)
+            rows = db.list_items(brand=brand, status=status, q=q, limit=lim, source=ig_src.name)
         elif sec_key:
-            rows = db.list_items(brand=brand, status=status, q=q, limit=300, source=source or None,
+            rows = db.list_items(brand=brand, status=status, q=q, limit=lim, source=source or None,
                                  sources_in=sec_names, cats_any=cat_slugs)
         elif source:
-            rows = db.list_items(brand=brand, status=status, q=q, limit=300, source=source)
+            rows = db.list_items(brand=brand, status=status, q=q, limit=lim, source=source)
         else:
-            rows = db.list_items(brand=brand, status=status, q=q, limit=300, exclude_source=hidden)
+            rows = db.list_items(brand=brand, status=status, q=q, limit=lim, exclude_source=hidden)
+        _t1 = time.time()
         for r in rows:
             r["price_txt"] = fmt_price(r["price"], r["currency"])
             r["seen"] = _ago(r["first_seen"], tz)
@@ -266,27 +285,37 @@ def create_app(db, cfg, sources, run_now_cb, hooks=None):
                      and ((s.section == sec_key) if sec_key else not s.section)]
 
         cat_rows = []
-        for g in groups:
-            its = []
-            for c in g["items"]:
-                n = db.count_cats(sec_names, c["slugs"])
-                if n:
-                    its.append({"label": c["label"], "count": n})
-            if its:
-                cat_rows.append({"title": g["title"], "chips": its})
+        if groups:
+            ck = (sec_key, sum(counts.get(n, 0) for n in sec_names), db.max_event_id())
+            hit = _cc_cache.get(sec_key)
+            if hit and hit[0] == ck and time.time() - hit[1] < 1800:
+                cc = hit[2]
+            else:
+                cc = db.count_cats_many(sec_names, groups)
+                _cc_cache[sec_key] = (ck, time.time(), cc)
+            for g in groups:
+                its = [{"label": c["label"], "count": cc.get(c["label"], 0)} for c in g["items"] if cc.get(c["label"])]
+                if its:
+                    cat_rows.append({"title": g["title"], "chips": its})
 
         def link(**kw):
-            args = {"brand": brand, "status": status, "q": q, "source": source, "cat": cat}
+            args = {"brand": brand, "status": status, "q": q, "source": source, "cat": cat, "n": None}
             args.update(kw)
             ep = "instagram_tab" if tab == "ig" else ("section_tab" if sec_key else "index")
             extra = {"key": sec_key} if sec_key else {}
             return url_for(ep, **extra, **{k: v for k, v in args.items() if v})
 
         ig = ig_context()
-        return render_template_string(PAGE, items=rows, brands=BRANDS, order=ORDER, brand=brand,
+        _t2 = time.time()
+        _resp = render_template(_page_tpl(), items=rows, brands=BRANDS, order=ORDER, brand=brand,
                                       status=status, q=q, src=src, status_label=STATUS_LABEL, sel_web=source, sections=sections,
-                                      web_chips=web_chips, cat=cat, cat_rows=cat_rows, src_msg=request.args.get("smsg"),
+                                      web_chips=web_chips, lim=lim, cat=cat, cat_rows=cat_rows, src_msg=request.args.get("smsg"),
                                       sources=src_rows, link=link, tab=tab, **ig)
+        _t3 = time.time()
+        from flask import make_response
+        resp = make_response(_resp)
+        resp.headers["X-Timing"] = f"lista={_t1-_t0:.2f}s contadores={_t2-_t1:.2f}s plantilla={_t3-_t2:.2f}s"
+        return resp
 
     # ---------------- Instagram
     def ig_context():

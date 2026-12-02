@@ -76,28 +76,34 @@ sections:
     groups:
       - title: Marcas
         items:
-          Mini GT: [tienda-mini-gt-espana, qubecarz-por-mini-gt]
-          Kaido House: [tienda-kaido-house-espana]
-          Pop Race: [tienda-pop-race-espana, enigma-exclusive-edition-distributor, tokyo-station-exclusives, pop-race-spain-online-store]
-          Tarmac Works: [tienda-tarmac-works-diecast]
-          M2 Machines: [m2-machines-spain-online-store, auto-haulers-m2-machines-spain, auto-thentics, coca-cola-m2-machines-store, detroit-muscle-m2-machines-spain, ground-pounders, hobby-exclusive-m2-machines-store, mijo-exclusives-m2-machines-store-spain]
+          Mini GT: [tienda-mini-gt-espana, qubecarz-por-mini-gt, "~Mini GT"]
+          Kaido House: [tienda-kaido-house-espana, "~Kaido"]
+          Pop Race: [tienda-pop-race-espana, enigma-exclusive-edition-distributor, tokyo-station-exclusives, pop-race-spain-online-store, "~Pop Race"]
+          Tarmac Works: [tienda-tarmac-works-diecast, "~Tarmac"]
+          M2 Machines: [m2-machines-spain-online-store, auto-haulers-m2-machines-spain, auto-thentics, coca-cola-m2-machines-store, detroit-muscle-m2-machines-spain, ground-pounders, hobby-exclusive-m2-machines-store, mijo-exclusives-m2-machines-store-spain, "~M2 Machines"]
           Hot Wheels: [tienda-hot-wheels, hot-wheels-store, hot-wheels-premium, premium-unidades, car-culture-juegos-cajas-selladas]
           Silver Series: [hot-wheels-series-silver]
-          Matchbox: [matchbox, matchbox-store]
-          Inno64: [inno64-espana]
-          Greenlight: [greenlight]
-          Maisto: [maisto]
-          Majorette: [majorette-espana]
-          Jada: [jada, jada-pink-slips-1-18]
-          IXO: [ixo-models, ixo-models-1-18]
-          BBR: [bbr-models-1-64, bbr-models-1-18, bbr-models-1-43]
+          Matchbox: [matchbox, matchbox-store, "~Matchbox"]
+          Inno64: [inno64-espana, "~Inno64"]
+          Greenlight: [greenlight, "~Greenlight"]
+          Maisto: [maisto, "~Maisto"]
+          Majorette: [majorette-espana, "~Majorette"]
+          Jada: [jada, jada-pink-slips-1-18, "~Jada"]
+          IXO: [ixo-models, ixo-models-1-18, "~IXO"]
+          BBR: [bbr-models-1-64, bbr-models-1-18, bbr-models-1-43, "~BBR"]
           Auto World: [tienda-auto-world-diecast-espana]
           Street Weapon: [Street Weapon]
           Street Warrior: [Street Warrior]
           Autobots Models: [Autobots Models]
-          Para64: [distribuidores-para64-espana]
-          Solido: [solido-1-18, solido-1-43]
-          Otras marcas: [car-tuned, cm-model, almost-real, motorhelix, muscle-machines, trends-hobby, works-model, tsm-models-1-43, top-speed-1-18, whitebox-1-24, mega-gear]
+          Almost Real: [almost-real, "~Almost Real"]
+          CM Model: [cm-model, "~CM-Model", "~CM Model"]
+          GT Spirit: [gt-spirit, "~GT Spirit"]
+          Ignition Model: [ignition-model, "~Ignition"]
+          Kyosho: [kyosho, "~Kyosho"]
+          CarTuned: [car-tuned, "~CarTuned"]
+          Para64: [distribuidores-para64-espana, "~Para64"]
+          Solido: [solido-1-18, solido-1-43, "~Solido"]
+          Otras marcas: [muscle-machines, trends-hobby, works-model, tsm-models-1-43, top-speed-1-18, whitebox-1-24, mega-gear, motorhelix]
       - title: Hot Wheels
         items:
           Collector Editions: ["Hot Wheels - Collector Editions"]
@@ -165,6 +171,7 @@ sources:
     url: https://shop.poprace.net
     collection: 1-64
     currency: HKD
+    options: {insecure: true}   # su certificado SSL está roto (shop.poprace.net); se ignora solo para esta web
     every_minutes: 60
     default_brand: poprace
     brands: [poprace]
@@ -221,6 +228,24 @@ sources:
     url: https://hotwheelsspain.com
     every_minutes: 45
     max_pages: 15           # hasta 1500 artículos, de los más nuevos a los más viejos
+
+  - name: Hot Wheels Spain (marcas)
+    platform: woohtml        # lee las páginas de categoría: hay marcas (Almost Real...) que la API no lista
+    section: hotwheelsspain
+    keep_all: true
+    url: https://hotwheelsspain.com
+    every_minutes: 60
+    max_pages: 4
+    options: {skip_dup: true}
+    categories:
+      - https://hotwheelsspain.com/category/almost-real/
+      - https://hotwheelsspain.com/category/cm-model/
+      - https://hotwheelsspain.com/category/car-tuned/
+      - https://hotwheelsspain.com/category/motorhelix/
+      - https://hotwheelsspain.com/category/muscle-machines/
+      - https://hotwheelsspain.com/category/trends-hobby/
+      - https://hotwheelsspain.com/category/works-model/
+      - https://hotwheelsspain.com/category/mega-gear/
 
   - name: Coches de Metal
     platform: auto

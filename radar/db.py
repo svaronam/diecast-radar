@@ -154,6 +154,21 @@ class DB:
         with self.lock:
             return self.conn.execute(sql, list(sources_in) + [a for c in cats for a in _cat_args(c)]).fetchone()[0]
 
+    def count_cats_many(self, sources_in, groups):
+        """Cuenta todos los chips de una vez (una sola consulta; antes era una por chip y tardaba)."""
+        if not sources_in:
+            return {}
+        with self.lock:
+            rows = self.conn.execute(
+                "SELECT lower(title), lower(COALESCE(cats,'')) FROM items WHERE source IN (%s)" %
+                ",".join("?" * len(sources_in)), list(sources_in)).fetchall()
+        out = {}
+        for g in groups:
+            for c in g["items"]:
+                keys = [(k[1:].lower(), True) if k.startswith("~") else ("|" + k.lower() + "|", False) for k in c["slugs"]]
+                out[c["label"]] = sum(1 for t, ct in rows if any((k in t) if is_t else (k in ct) for k, is_t in keys))
+        return out
+
     def count_by_source(self):
         with self.lock:
             return {r[0]: r[1] for r in self.conn.execute("SELECT source, COUNT(*) FROM items GROUP BY source")}
